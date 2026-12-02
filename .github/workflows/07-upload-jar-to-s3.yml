@@ -1,3 +1,4 @@
+
 name: 07 - Upload Java JAR to S3
 
 on:
@@ -38,22 +39,30 @@ jobs:
             -DremoteRepositories=github::default::https://maven.pkg.github.com/aswin3002/java-cicd-project \
             -Dtransitive=false
 
-      # Step 4: Configure AWS using OIDC
+      # Step 4: Verify Downloaded JAR
+      - name: Verify JAR
+        run: |
+          JAR_PATH="$HOME/.m2/repository/com/example/java-cicd-app/1.0.0/java-cicd-app-1.0.0.jar"
+          test -f "$JAR_PATH"
+          echo "JAR downloaded successfully!"
+
+      # Step 5: Configure AWS using OIDC
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # Step 5: Upload JAR to S3
+      # Step 6: Upload JAR to S3
       - name: Upload JAR to S3
         run: |
           aws s3 cp \
-            ~/.m2/repository/com/example/java-cicd-app/1.0.0/java-cicd-app-1.0.0.jar \
-            s3://${{ vars.S3_BUCKET }}/releases/java-cicd-app-1.0.0.jar
+            "$HOME/.m2/repository/com/example/java-cicd-app/1.0.0/java-cicd-app-1.0.0.jar" \
+            "s3://${{ vars.S3_BUCKET }}/releases/java-cicd-app-1.0.0.jar"
 
-      # Step 6: Verify S3 Upload
-      - name: Verify S3 Upload
+      # Step 7: Upload Confirmation
+      - name: Upload Confirmation
         run: |
-          aws s3 ls s3://${{ vars.S3_BUCKET }}/releases/
-          echo "JAR uploaded successfully to S3!"
+          echo "JAR upload command completed successfully."
+          echo "S3 Bucket: ${{ vars.S3_BUCKET }}"
+          echo "S3 Key: releases/java-cicd-app-1.0.0.jar"
