@@ -1,0 +1,59 @@
+name: 07 - Upload Java JAR to S3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  packages: read
+
+jobs:
+  upload-to-s3:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Step 1: Checkout Repository
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Step 2: Setup Java and Maven Authentication
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+
+      # Step 3: Download JAR from GitHub Packages
+      - name: Download Java Package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          mvn org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get \
+            -Dartifact=com.example:java-cicd-app:1.0.0 \
+            -DremoteRepositories=github::default::https://maven.pkg.github.com/aswin3002/java-cicd-project \
+            -Dtransitive=false
+
+      # Step 4: Configure AWS using OIDC
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Step 5: Upload JAR to S3
+      - name: Upload JAR to S3
+        run: |
+          aws s3 cp \
+            ~/.m2/repository/com/example/java-cicd-app/1.0.0/java-cicd-app-1.0.0.jar \
+            s3://${{ vars.S3_BUCKET }}/releases/java-cicd-app-1.0.0.jar
+
+      # Step 6: Verify S3 Upload
+      - name: Verify S3 Upload
+        run: |
+          aws s3 ls s3://${{ vars.S3_BUCKET }}/releases/
+          echo "JAR uploaded successfully to S3!"
