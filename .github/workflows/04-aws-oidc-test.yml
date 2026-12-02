@@ -1,3 +1,4 @@
+
 name: 04 - AWS OIDC Authentication Test
 
 on:
@@ -12,14 +13,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Debug GitHub OIDC Claims
-        uses: github/actions-oidc-debugger@main
+      # Step 1: Inspect GitHub OIDC Claims
+      - name: Inspect OIDC Claims
+        shell: bash
+        run: |
+          RESPONSE=$(curl -sS \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
 
+          TOKEN=$(echo "$RESPONSE" | jq -r '.value')
+          PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f 2 | tr '_-' '/+')
+
+          PAYLOAD=$(printf '%s' "$PAYLOAD" | awk '{
+            r=length($0)%4
+            if(r==2) print $0 "=="
+            else if(r==3) print $0 "="
+            else print $0
+          }' | base64 -d)
+
+          echo "$PAYLOAD" | jq '{
+            iss,
+            aud,
+            sub,
+            repository,
+            repository_id,
+            repository_owner,
+            repository_owner_id,
+            ref
+          }'
+
+          unset TOKEN RESPONSE PAYLOAD
+
+      # Step 2: Configure AWS Credentials using OIDC
       - name: Configure AWS Credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # Step 3: Verify AWS Identity
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
